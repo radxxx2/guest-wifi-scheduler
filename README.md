@@ -13,13 +13,10 @@ Tested on **ASUS RT-AX3000** running **Asuswrt-Merlin `3004.388.13`** in **Wirel
 
 ## Install
 
-Installer file on GitHub: [install.sh on GitHub (radxxx2/guest-wifi-scheduler)](https://github.com "radxxx2 guest-wifi-scheduler install.sh github")
-
 Run over SSH:
 
 ```sh
-H="raw"".githubusercontent.com"
-curl -fsSL "https://\${H}/radxxx2/guest-wifi-scheduler/main/install.sh" | sh
+curl -fsSL https://raw.githubusercontent.com/radxxx2/guest-wifi-scheduler/main/install.sh | sh
 ```
 
 After installing, hard-refresh the router WebUI (`Ctrl+Shift+R`) and open **System Info > Guest Wifi Scheduler**.
@@ -30,6 +27,15 @@ After installing, hard-refresh the router WebUI (`Ctrl+Shift+R`) and open **Syst
 2. Click **`+`** to add an **Offtime Schedule** window (times when that guest SSID is turned **off**), choose start/end times or **All Day**, select days (`SUN`–`SAT`), and click **Finish**.
 3. Use the list icon to inspect or delete individual rules, or **Clear all** to wipe rules for the selected slot.
 4. Click **Apply** to save rules into `/jffs/addons/custom_settings.txt` (`gws_rules`), rebuild `#GWS_*` cron jobs (`cru`), and immediately sync the affected slot's state.
+
+### Important limitation – no overnight schedules
+
+The scheduler only supports windows where **Start Time is earlier than End Time on the same day**.
+
+- ✅ Supported: `21:00 → 24:00`, `00:00 → 08:00`, `09:00 → 17:00`, All Day
+- ❌ Not supported: `22:00 → 06:00` (crosses midnight)
+
+This is intentional. Both the WebUI and the shell logic assume `start < end` within a single calendar day. If you need an overnight offtime, create two separate rules (e.g. `22:00 → 24:00` + `00:00 → 06:00`).
 
 ## How `managed.list` Works
 
@@ -46,8 +52,7 @@ To avoid accidentally enabling unused guest networks, `sync_now` tracks every gu
 ## Uninstall
 
 ```sh
-H="raw"".githubusercontent.com"
-curl -fsSL "https://\${H}/radxxx2/guest-wifi-scheduler/main/install.sh" | sh -s -- uninstall
+curl -fsSL https://raw.githubusercontent.com/radxxx2/guest-wifi-scheduler/main/install.sh | sh -s -- uninstall
 ```
 
 This removes only the `Guest Wifi Scheduler` tab entry, its `userN.asp` slot, `#GWS_*` cron entries, `/jffs/addons/guest-wifi-scheduler`, `gws_rules`, and its lines in `services-start` and `service-event` without disturbing other Merlin addons.
