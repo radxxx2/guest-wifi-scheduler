@@ -20,7 +20,7 @@ if [ "$1" = "uninstall" ]; then
     echo "Uninstalled Guest Wifi Scheduler. Refresh the router WebUI."
     exit 0
 fi
-
+![Guest Wifi Scheduler timeline](images/screenshot.png)
 mkdir -p "$DIR"
 curl -fsSL "$REPO/guest-wifi-scheduler.sh" -o "$DIR/guest-wifi-scheduler.sh" || exit 1
 curl -fsSL "$REPO/guest-wifi-scheduler.asp" -o "$DIR/guest-wifi-scheduler.asp" || exit 1
