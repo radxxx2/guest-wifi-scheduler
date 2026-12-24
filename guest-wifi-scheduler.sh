@@ -28,14 +28,34 @@ day_matches() {
     [ "$DOW" = "$SPEC" ]
 }
 
+get_live_state() {
+    BSS="$(wl -i "$1" bss 2>/dev/null | tr -d '\r\n ')"
+    case "$BSS" in
+        up) echo 1 ;;
+        down) echo 0 ;;
+        *) nvram get "${1}_bss_enabled" ;;
+    esac
+}
+
+set_live_state() {
+    IFACE="$1"
+    STATE="$2"
+    nvram set "${IFACE}_bss_enabled=$STATE"
+    if [ "$STATE" = "1" ]; then
+        wl -i "$IFACE" bss up 2>/dev/null
+    else
+        wl -i "$IFACE" bss down 2>/dev/null
+    fi
+}
+
 toggle_iface() {
     IFACE="$1"
     STATE="$2"
-    CUR="$(nvram get ${IFACE}_bss_enabled)"
-    [ "$CUR" = "$STATE" ] && exit 0
-    nvram set "${IFACE}_bss_enabled=$STATE"
+    CUR="$(get_live_state "$IFACE")"
+    [ "$CUR" = "$STATE" ] && [ "$(nvram get ${IFACE}_bss_enabled)" = "$STATE" ] && exit 0
+    set_live_state "$IFACE" "$STATE"
     nvram commit
-    service restart_wireless
+    logger -t "guest-wifi-scheduler" "Toggled $IFACE -> $STATE"
 }
 sync_now() {
     RAW="$1"
@@ -81,19 +101,16 @@ sync_now() {
             [ "$MATCH_OFF" = "1" ] && DESIRED=0
         fi
 
-        CUR="$(nvram get ${IFACE}_bss_enabled)"
-        if [ "$CUR" != "$DESIRED" ]; then
-            nvram set "${IFACE}_bss_enabled=$DESIRED"
+        CUR="$(get_live_state "$IFACE")"
+        if [ "$CUR" != "$DESIRED" ] || [ "$(nvram get ${IFACE}_bss_enabled)" != "$DESIRED" ]; then
+            set_live_state "$IFACE" "$DESIRED"
             CHANGED=1
             logger -t "guest-wifi-scheduler" "Synced $IFACE -> $DESIRED"
         fi
     done
 
     printf '%s\n' "$CUR_LIST" | grep -E '^wl[01]\.[1-3]$' > "$MANAGED"
-    if [ "$CHANGED" = "1" ]; then
-        nvram commit
-        service restart_wireless
-    fi
+    [ "$CHANGED" = "1" ] && nvram commit
 }
 
 apply_cron() {
