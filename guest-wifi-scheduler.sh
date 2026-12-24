@@ -1,3 +1,4 @@
+cat << 'EOF' > /jffs/addons/guest-wifi-scheduler/guest-wifi-scheduler.sh
 #!/bin/sh
 source /usr/sbin/helper.sh
 
@@ -52,26 +53,37 @@ sync_now() {
     CHECK_LIST="$(printf '%s\n%s\n' "$CUR_LIST" "$PREV_LIST" | grep -E '^wl[01]\.[1-3]$' | sort -u)"
 
     for IFACE in $CHECK_LIST; do
-        DESIRED=1
+        HAS_ON=0
+        MATCH_ON=0
+        MATCH_OFF=0
         OLD_IFS="$IFS"
         IFS=";"
         for RULE in $RAW; do
             [ -z "$RULE" ] && continue
             IFS=","
             set -- $RULE
-            R_IF="$1"; R_DAYS="$2"; R_ST="$3"; R_EN="$4"
+            R_IF="$1"; R_DAYS="$2"; R_ST="$3"; R_EN="$4"; R_MODE="$5"
             IFS=";"
+            [ -z "$R_MODE" ] && R_MODE="off"
             [ "$R_IF" != "$IFACE" ] && continue
+            [ "$R_MODE" = "on" ] && HAS_ON=1
             if day_matches "$DOW" "$R_DAYS"; then
                 SM=$(to_mins "$R_ST")
                 EM=$(to_mins "$R_EN")
                 if [ "$NOW" -ge "$SM" ] && [ "$NOW" -lt "$EM" ]; then
-                    DESIRED=0
-                    break
+                    [ "$R_MODE" = "on" ] && MATCH_ON=1 || MATCH_OFF=1
                 fi
             fi
         done
         IFS="$OLD_IFS"
+
+        if [ "$HAS_ON" = "1" ]; then
+            DESIRED="$MATCH_ON"
+            [ "$MATCH_OFF" = "1" ] && DESIRED=0
+        else
+            DESIRED=1
+            [ "$MATCH_OFF" = "1" ] && DESIRED=0
+        fi
 
         CUR="$(nvram get ${IFACE}_bss_enabled)"
         if [ "$CUR" != "$DESIRED" ]; then
@@ -102,19 +114,26 @@ apply_cron() {
         [ -z "$RULE" ] && continue
         IFS=","
         set -- $RULE
-        IFACE="$1"; DAYS="$2"; START="$3"; END="$4"
+        IFACE="$1"; DAYS="$2"; START="$3"; END="$4"; MODE="$5"
         IFS=";"
         [ -z "$IFACE" ] || [ -z "$DAYS" ] || [ -z "$START" ] || [ -z "$END" ] && continue
+        [ -z "$MODE" ] && MODE="off"
 
         SH=$(echo "$START" | cut -d: -f1 | sed 's/^0*//'); [ -z "$SH" ] && SH=0
         SM=$(echo "$START" | cut -d: -f2 | sed 's/^0*//'); [ -z "$SM" ] && SM=0
         EH=$(echo "$END" | cut -d: -f1 | sed 's/^0*//'); [ -z "$EH" ] && EH=0
         EM=$(echo "$END" | cut -d: -f2 | sed 's/^0*//'); [ -z "$EM" ] && EM=0
 
+        if [ "$MODE" = "on" ]; then
+            S_STATE=1; E_STATE=0
+        else
+            S_STATE=0; E_STATE=1
+        fi
+
         IDX=$((IDX + 1))
-        cru a "GWS_OFF_${IDX}" "$SM $SH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE 0"
+        cru a "GWS_S_${IDX}" "$SM $SH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE $S_STATE"
         if [ "$END" != "24:00" ]; then
-            cru a "GWS_ON_${IDX}" "$EM $EH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE 1"
+            cru a "GWS_E_${IDX}" "$EM $EH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE $E_STATE"
         fi
     done
     IFS="$OLD_IFS"
@@ -143,3 +162,6 @@ case "$1" in
     toggle) toggle_iface "$2" "$3" ;;
     service) [ "$2" = "restart" ] && [ "$3" = "guestwifisched" ] && sleep 1 && apply_cron ;;
 esac
+EOF
+chmod +x /jffs/addons/guest-wifi-scheduler/guest-wifi-scheduler.sh
+
