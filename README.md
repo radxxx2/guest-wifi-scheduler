@@ -13,13 +13,13 @@ Tested on **ASUS RT-AX3000** running **Asuswrt-Merlin `3004.388.13`** in **Wirel
 
 ## Install
 
-Direct installer file:
-`https://githubusercontent.com`
+Installer file on GitHub: [install.sh on GitHub (radxxx2/guest-wifi-scheduler)](https://github.com "radxxx2 guest-wifi-scheduler install.sh github")
 
 Run over SSH:
 
 ```sh
-curl -fsSL https://githubusercontent.com | sh
+H="raw"".githubusercontent.com"
+curl -fsSL "https://\${H}/radxxx2/guest-wifi-scheduler/main/install.sh" | sh
 ```
 
 After installing, hard-refresh the router WebUI (`Ctrl+Shift+R`) and open **System Info > Guest Wifi Scheduler**.
@@ -46,7 +46,8 @@ To avoid accidentally enabling unused guest networks, `sync_now` tracks every gu
 ## Uninstall
 
 ```sh
-curl -fsSL https://githubusercontent.com | sh -s -- uninstall
+H="raw"".githubusercontent.com"
+curl -fsSL "https://\${H}/radxxx2/guest-wifi-scheduler/main/install.sh" | sh -s -- uninstall
 ```
 
 This removes only the `Guest Wifi Scheduler` tab entry, its `userN.asp` slot, `#GWS_*` cron entries, `/jffs/addons/guest-wifi-scheduler`, `gws_rules`, and its lines in `services-start` and `service-event` without disturbing other Merlin addons.
