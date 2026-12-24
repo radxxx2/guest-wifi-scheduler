@@ -3,7 +3,7 @@
 Schedule repeating daily and weekday/weekend **offtime windows** for individual Guest Network SSIDs (`wl0.1`–`wl0.3` and `wl1.1`–`wl1.3`) from the router WebUI without shutting down your main 2.4 GHz or 5 GHz radios.
 
 Tested on **ASUS RT-AX3000** running **Asuswrt-Merlin `3004.388.13`** in **Wireless Router** mode.
-
+![Guest Wifi Scheduler timeline](images/screenshot.png)
 ## Prerequisites
 
 1. **SSH** enabled on the router (**Administration > System**).
