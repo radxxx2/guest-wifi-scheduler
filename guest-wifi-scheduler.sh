@@ -1,4 +1,3 @@
-cat << 'EOF' > /jffs/addons/guest-wifi-scheduler/guest-wifi-scheduler.sh
 #!/bin/sh
 source /usr/sbin/helper.sh
 
@@ -38,7 +37,6 @@ toggle_iface() {
     nvram commit
     service restart_wireless
 }
-
 sync_now() {
     RAW="$1"
     DOW="$(date +%w)"
@@ -53,9 +51,7 @@ sync_now() {
     CHECK_LIST="$(printf '%s\n%s\n' "$CUR_LIST" "$PREV_LIST" | grep -E '^wl[01]\.[1-3]$' | sort -u)"
 
     for IFACE in $CHECK_LIST; do
-        HAS_ON=0
-        MATCH_ON=0
-        MATCH_OFF=0
+        HAS_ON=0; MATCH_ON=0; MATCH_OFF=0
         OLD_IFS="$IFS"
         IFS=";"
         for RULE in $RAW; do
@@ -94,7 +90,6 @@ sync_now() {
     done
 
     printf '%s\n' "$CUR_LIST" | grep -E '^wl[01]\.[1-3]$' > "$MANAGED"
-
     if [ "$CHANGED" = "1" ]; then
         nvram commit
         service restart_wireless
@@ -124,12 +119,7 @@ apply_cron() {
         EH=$(echo "$END" | cut -d: -f1 | sed 's/^0*//'); [ -z "$EH" ] && EH=0
         EM=$(echo "$END" | cut -d: -f2 | sed 's/^0*//'); [ -z "$EM" ] && EM=0
 
-        if [ "$MODE" = "on" ]; then
-            S_STATE=1; E_STATE=0
-        else
-            S_STATE=0; E_STATE=1
-        fi
-
+        if [ "$MODE" = "on" ]; then S_STATE=1; E_STATE=0; else S_STATE=0; E_STATE=1; fi
         IDX=$((IDX + 1))
         cru a "GWS_S_${IDX}" "$SM $SH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE $S_STATE"
         if [ "$END" != "24:00" ]; then
@@ -147,12 +137,16 @@ mount_ui() {
         logger -t "guest-wifi-scheduler" "No free userN.asp slot available"
         exit 1
     fi
+    for OLD in /www/user/user*.asp; do
+        [ -f "$OLD" ] || continue
+        [ "$(basename "$OLD")" = "$am_webui_page" ] && continue
+        grep -q "Guest Wifi Scheduler" "$OLD" && rm -f "$OLD"
+    done
     cp "$PAGE_SRC" "/www/user/$am_webui_page"
     sed -i "s/guest-wifi-scheduler\.asp/$am_webui_page/g" "/www/user/$am_webui_page"
     [ ! -f /tmp/menuTree.js ] && cp /www/require/modules/menuTree.js /tmp/menuTree.js
-    if ! grep -q "$am_webui_page" /tmp/menuTree.js; then
-        sed -i "/url: \"Tools_Sysinfo.asp\"/a {url: \"$am_webui_page\", tabName: \"Guest Wifi Scheduler\"}," /tmp/menuTree.js
-    fi
+    sed -i '/tabName: "Guest Wifi Scheduler"/d' /tmp/menuTree.js
+    sed -i "/url: \"Tools_Sysinfo.asp\"/a {url: \"$am_webui_page\", tabName: \"Guest Wifi Scheduler\"}," /tmp/menuTree.js
     umount /www/require/modules/menuTree.js 2>/dev/null
     mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
 }
@@ -162,6 +156,3 @@ case "$1" in
     toggle) toggle_iface "$2" "$3" ;;
     service) [ "$2" = "restart" ] && [ "$3" = "guestwifisched" ] && sleep 1 && apply_cron ;;
 esac
-EOF
-chmod +x /jffs/addons/guest-wifi-scheduler/guest-wifi-scheduler.sh
-
