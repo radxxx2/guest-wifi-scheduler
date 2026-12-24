@@ -4,12 +4,13 @@ REPO="https://${HOST}/radxxx2/guest-wifi-scheduler/main"
 DIR="/jffs/addons/guest-wifi-scheduler"
 
 if [ "$1" = "uninstall" ]; then
-    SLOT="$(grep -l "Guest Wifi Scheduler" /www/user/user*.asp 2>/dev/null | head -n1)"
-    if [ -n "$SLOT" ]; then
-        SLOT_BASE="$(basename "$SLOT")"
-        [ -f /tmp/menuTree.js ] && sed -i "/$SLOT_BASE/d" /tmp/menuTree.js
-        rm -f "$SLOT"
-    fi
+    for F in /www/user/user*.asp; do
+        [ -f "$F" ] || continue
+        if grep -q "Guest Wifi Scheduler" "$F"; then
+            rm -f "$F"
+        fi
+    done
+    [ -f /tmp/menuTree.js ] && sed -i '/tabName: "Guest Wifi Scheduler"/d' /tmp/menuTree.js
     for ID in $(cru l | awk '/#GWS_/ {gsub(/#/, "", $NF); print $NF}'); do
         cru d "$ID" 2>/dev/null
     done
