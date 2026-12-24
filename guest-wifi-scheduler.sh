@@ -1,0 +1,145 @@
+#!/bin/sh
+source /usr/sbin/helper.sh
+
+ADDON_DIR="/jffs/addons/guest-wifi-scheduler"
+PAGE_SRC="$ADDON_DIR/guest-wifi-scheduler.asp"
+SETTINGS="/jffs/addons/custom_settings.txt"
+MANAGED="$ADDON_DIR/managed.list"
+
+get_setting() {
+    grep "^$1 " "$SETTINGS" 2>/dev/null | cut -d' ' -f2-
+}
+
+to_mins() {
+    H=$(echo "$1" | cut -d: -f1 | sed 's/^0*//'); [ -z "$H" ] && H=0
+    M=$(echo "$1" | cut -d: -f2 | sed 's/^0*//'); [ -z "$M" ] && M=0
+    echo $((H * 60 + M))
+}
+
+day_matches() {
+    DOW="$1"
+    SPEC="$2"
+    echo "$SPEC" | grep -q '-' && {
+        A=$(echo "$SPEC" | cut -d- -f1)
+        B=$(echo "$SPEC" | cut -d- -f2)
+        [ "$DOW" -ge "$A" ] && [ "$DOW" -le "$B" ]
+        return
+    }
+    [ "$DOW" = "$SPEC" ]
+}
+
+toggle_iface() {
+    IFACE="$1"
+    STATE="$2"
+    CUR="$(nvram get ${IFACE}_bss_enabled)"
+    [ "$CUR" = "$STATE" ] && exit 0
+    nvram set "${IFACE}_bss_enabled=$STATE"
+    nvram commit
+    service restart_wireless
+}
+
+sync_now() {
+    RAW="$1"
+    DOW="$(date +%w)"
+    NH=$(date +%H | sed 's/^0*//'); [ -z "$NH" ] && NH=0
+    NM=$(date +%M | sed 's/^0*//'); [ -z "$NM" ] && NM=0
+    NOW=$((NH * 60 + NM))
+    CHANGED=0
+
+    CUR_LIST="$(echo "$RAW" | tr ';' '\n' | cut -d, -f1 | grep -E '^wl[01]\.[1-3]$' | sort -u)"
+    PREV_LIST=""
+    [ -f "$MANAGED" ] && PREV_LIST="$(cat "$MANAGED")"
+    CHECK_LIST="$(printf '%s\n%s\n' "$CUR_LIST" "$PREV_LIST" | grep -E '^wl[01]\.[1-3]$' | sort -u)"
+
+    for IFACE in $CHECK_LIST; do
+        DESIRED=1
+        OLD_IFS="$IFS"
+        IFS=";"
+        for RULE in $RAW; do
+            [ -z "$RULE" ] && continue
+            IFS=","
+            set -- $RULE
+            R_IF="$1"; R_DAYS="$2"; R_ST="$3"; R_EN="$4"
+            IFS=";"
+            [ "$R_IF" != "$IFACE" ] && continue
+            if day_matches "$DOW" "$R_DAYS"; then
+                SM=$(to_mins "$R_ST")
+                EM=$(to_mins "$R_EN")
+                if [ "$NOW" -ge "$SM" ] && [ "$NOW" -lt "$EM" ]; then
+                    DESIRED=0
+                    break
+                fi
+            fi
+        done
+        IFS="$OLD_IFS"
+
+        CUR="$(nvram get ${IFACE}_bss_enabled)"
+        if [ "$CUR" != "$DESIRED" ]; then
+            nvram set "${IFACE}_bss_enabled=$DESIRED"
+            CHANGED=1
+            logger -t "guest-wifi-scheduler" "Synced $IFACE -> $DESIRED"
+        fi
+    done
+
+    printf '%s\n' "$CUR_LIST" | grep -E '^wl[01]\.[1-3]$' > "$MANAGED"
+
+    if [ "$CHANGED" = "1" ]; then
+        nvram commit
+        service restart_wireless
+    fi
+}
+
+apply_cron() {
+    for ID in $(cru l | awk '/#GWS_/ {gsub(/#/, "", $NF); print $NF}'); do
+        cru d "$ID" 2>/dev/null
+    done
+
+    RAW="$(get_setting gws_rules)"
+    IDX=0
+    OLD_IFS="$IFS"
+    IFS=";"
+    for RULE in $RAW; do
+        [ -z "$RULE" ] && continue
+        IFS=","
+        set -- $RULE
+        IFACE="$1"; DAYS="$2"; START="$3"; END="$4"
+        IFS=";"
+        [ -z "$IFACE" ] || [ -z "$DAYS" ] || [ -z "$START" ] || [ -z "$END" ] && continue
+
+        SH=$(echo "$START" | cut -d: -f1 | sed 's/^0*//'); [ -z "$SH" ] && SH=0
+        SM=$(echo "$START" | cut -d: -f2 | sed 's/^0*//'); [ -z "$SM" ] && SM=0
+        EH=$(echo "$END" | cut -d: -f1 | sed 's/^0*//'); [ -z "$EH" ] && EH=0
+        EM=$(echo "$END" | cut -d: -f2 | sed 's/^0*//'); [ -z "$EM" ] && EM=0
+
+        IDX=$((IDX + 1))
+        cru a "GWS_OFF_${IDX}" "$SM $SH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE 0"
+        if [ "$END" != "24:00" ]; then
+            cru a "GWS_ON_${IDX}" "$EM $EH * * $DAYS $ADDON_DIR/guest-wifi-scheduler.sh toggle $IFACE 1"
+        fi
+    done
+    IFS="$OLD_IFS"
+    logger -t "guest-wifi-scheduler" "Applied $IDX rule(s)"
+    sync_now "$RAW"
+}
+
+mount_ui() {
+    am_get_webui_page "$PAGE_SRC"
+    if [ "$am_webui_page" = "none" ]; then
+        logger -t "guest-wifi-scheduler" "No free userN.asp slot available"
+        exit 1
+    fi
+    cp "$PAGE_SRC" "/www/user/$am_webui_page"
+    sed -i "s/guest-wifi-scheduler\.asp/$am_webui_page/g" "/www/user/$am_webui_page"
+    [ ! -f /tmp/menuTree.js ] && cp /www/require/modules/menuTree.js /tmp/menuTree.js
+    if ! grep -q "$am_webui_page" /tmp/menuTree.js; then
+        sed -i "/url: \"Tools_Sysinfo.asp\"/a {url: \"$am_webui_page\", tabName: \"Guest Wifi Scheduler\"}," /tmp/menuTree.js
+    fi
+    umount /www/require/modules/menuTree.js 2>/dev/null
+    mount -o bind /tmp/menuTree.js /www/require/modules/menuTree.js
+}
+
+case "$1" in
+    mount) mount_ui; apply_cron ;;
+    toggle) toggle_iface "$2" "$3" ;;
+    service) [ "$2" = "restart" ] && [ "$3" = "guestwifisched" ] && sleep 1 && apply_cron ;;
+esac
