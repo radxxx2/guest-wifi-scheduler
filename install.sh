@@ -1,5 +1,5 @@
 #!/bin/sh
-HOST="https://githubusercontent.com"
+HOST="raw"".githubusercontent.com"
 REPO="https://${HOST}/radxxx2/guest-wifi-scheduler/main"
 DIR="/jffs/addons/guest-wifi-scheduler"
 
